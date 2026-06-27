@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>บ้านของเรา · Smart Home</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  /* ===================== ตัวแปรสี (Light / Dark) ===================== */
+  :root {
+    --bg: #F7F8FA;
+    --card: #FFFFFF;
+    --card-2: #F0F2F6;
+    --text: #1A1D29;
+    --text-dim: #6B7280;
+    --border: #E5E7EB;
+    --warm: #FF8552;
+    --warm-dim: #FFE4D6;
+    --cool: #4DA8DA;
+    --cool-dim: #DCEEFA;
+    --on: #34C759;
+    --on-dim: #DBF5E2;
+    --off: #9CA3AF;
+    --shadow: 0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.06);
+  }
+  [data-theme="dark"] {
+    --bg: #0F1117;
+    --card: #1A1D29;
+    --card-2: #20242F;
+    --text: #F0F1F5;
+    --text-dim: #9099AC;
+    --border: #2A2E3A;
+    --warm: #FF9166;
+    --warm-dim: #3A2A22;
+    --cool: #5DB7E8;
+    --cool-dim: #1F3340;
+    --on: #3DDB6A;
+    --on-dim: #1A3322;
+    --off: #555B6B;
+    --shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    transition: background 0.25s ease, color 0.25s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 20px 16px 40px;
+    min-height: 100vh;
+  }
+
+  /* ===================== Header ===================== */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .header h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .header .sub {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .theme-toggle {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: background 0.2s;
+  }
+  .theme-toggle:active { transform: scale(0.95); }
+  .theme-toggle svg { width: 20px; height: 20px; stroke: var(--text); }
+
+  /* ===================== Status bar ===================== */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--card);
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--off);
+    flex-shrink: 0;
+    transition: background 0.2s;
+  }
+  .status-dot.connected {
+    background: var(--on);
+    box-shadow: 0 0 0 0 rgba(52,199,89,0.5);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(52,199,89,0.4); }
+    70% { box-shadow: 0 0 0 6px rgba(52,199,89,0); }
+    100% { box-shadow: 0 0 0 0 rgba(52,199,89,0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status-dot.connected { animation: none; }
+  }
+
+  /* ===================== การ์ดค่าวัด ===================== */
+  .readings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .reading-card {
+    background: var(--card);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    padding: 18px 16px;
+    box-shadow: var(--shadow);
+  }
+  .reading-card .icon-wrap {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+  }
+  .reading-card.temp .icon-wrap { background: var(--warm-dim); }
+  .reading-card.humid .icon-wrap { background: var(--cool-dim); }
+  .reading-card .icon-wrap svg { width: 20px; height: 20px; }
+  .reading-card.temp svg { stroke: var(--warm); }
+  .reading-card.humid svg { stroke: var(--cool); }
+
+  .reading-card .value {
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .reading-card .value .unit {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text-dim);
+    margin-left: 2px;
+  }
+  .reading-card .label {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+
+  /* ===================== กราฟ ===================== */
+  .chart-card {
+    background: var(--card);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    padding: 18px 16px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .chart-card .chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .chart-card h2 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .range-select {
+    display: flex;
+    background: var(--card-2);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .range-select button {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .range-select button.active {
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .chart-wrap { height: 180px; position: relative; }
+  .chart-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 180px;
+    color: var(--text-dim);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  /* ===================== การ์ดควบคุมรีเลย์ ===================== */
+  .relay-card {
+    background: var(--card);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    padding: 18px 16px;
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .relay-info { display: flex; align-items: center; gap: 12px; }
+  .relay-icon-wrap {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--card-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.25s;
+  }
+  .relay-icon-wrap.on { background: var(--on-dim); }
+  .relay-icon-wrap svg { width: 22px; height: 22px; stroke: var(--off); transition: stroke 0.25s; }
+  .relay-icon-wrap.on svg { stroke: var(--on); }
+
+  .relay-text .title { font-size: 15px; font-weight: 600; }
+  .relay-text .desc { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+  /* ----- Toggle switch สไตล์มือถือ มี glow ตอนเปิด ----- */
+  .switch {
+    position: relative;
+    width: 56px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--off);
+    border: none;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.25s ease;
+    padding: 0;
+  }
+  .switch.on {
+    background: var(--on);
+    box-shadow: 0 0 0 4px var(--on-dim);
+  }
+  .switch.disabled { opacity: 0.5; cursor: not-allowed; }
+  .switch .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .switch.on .knob { transform: translateX(24px); }
+
+  .footer-note {
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 20px;
+  }
+
+  @media (max-width: 360px) {
+    .reading-card .value { font-size: 26px; }
+  }
+</style>
+</head>
+<body data-theme="light">
+<div class="app">
+
+  <div class="header">
+    <div>
+      <h1>บ้านของเรา</h1>
+      <div class="sub" id="last-update">รอข้อมูลล่าสุด...</div>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" aria-label="สลับธีมสว่าง/มืด">
+      <svg id="theme-icon" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"></svg>
+    </button>
+  </div>
+
+  <div class="status-bar">
+    <span class="status-dot" id="status-dot"></span>
+    <span id="status-text">กำลังเชื่อมต่อ...</span>
+  </div>
+
+  <div class="readings">
+    <div class="reading-card temp">
+      <div class="icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 14.76V3.5a2 2 0 0 0-4 0v11.26a4 4 0 1 0 4 0Z"/>
+        </svg>
+      </div>
+      <div class="value"><span id="temp-value">--</span><span class="unit">°C</span></div>
+      <div class="label">อุณหภูมิ</div>
+    </div>
+    <div class="reading-card humid">
+      <div class="icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.69s-5.5 6-5.5 10.5a5.5 5.5 0 0 0 11 0c0-4.5-5.5-10.5-5.5-10.5z"/>
+        </svg>
+      </div>
+      <div class="value"><span id="humid-value">--</span><span class="unit">%</span></div>
+      <div class="label">ความชื้น</div>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-head">
+      <h2>กราฟย้อนหลัง</h2>
+      <div class="range-select" id="range-select">
+        <button data-hours="6">6 ชม.</button>
+        <button data-hours="24" class="active">24 ชม.</button>
+        <button data-hours="168">7 วัน</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="history-chart"></canvas>
+      <div class="chart-empty" id="chart-empty" style="display:none">ยังไม่มีข้อมูลย้อนหลังในช่วงนี้</div>
+    </div>
+  </div>
+
+  <div class="relay-card">
+    <div class="relay-info">
+      <div class="relay-icon-wrap" id="relay-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+          <line x1="12" y1="2" x2="12" y2="12"/>
+        </svg>
+      </div>
+      <div class="relay-text">
+        <div class="title">สวิตช์ไฟ/พัดลม</div>
+        <div class="desc" id="relay-desc">กำลังเช็คสถานะ...</div>
+      </div>
+    </div>
+    <button class="switch disabled" id="relay-switch" aria-label="เปิดหรือปิดสวิตช์">
+      <span class="knob"></span>
+    </button>
+  </div>
+
+  <div class="footer-note">เชื่อมต่อกับ ESP32 ผ่าน MQTT แบบเรียลไทม์</div>
+</div>
+
+<script>
+  // ===================== ตั้งค่า URL ของ backend ที่นี่ที่เดียว =====================
+  const BACKEND_URL = "https://esp32-home-backend.onrender.com";
+
+  // ===================== Theme (Light/Dark) =====================
+  const sunIcon = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+  const moonIcon = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+
+  function applyTheme(theme) {
+    document.body.setAttribute('data-theme', theme);
+    document.getElementById('theme-icon').innerHTML = theme === 'dark' ? sunIcon : moonIcon;
+    localStorage.setItem('home_theme', theme);
+    if (window.historyChart) updateChartTheme();
+  }
+
+  // หมายเหตุ: ใช้ localStorage ได้ตามปกติเพราะไฟล์นี้รันเป็นเว็บแยกอิสระ ไม่ใช่ artifact ในแชท
+  const savedTheme = localStorage.getItem('home_theme') || 'light';
+  applyTheme(savedTheme);
+
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    const current = document.body.getAttribute('data-theme');
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+
+  // ===================== Socket.IO real-time =====================
+  const socket = io(BACKEND_URL, { reconnectionDelay: 2000 });
+
+  const statusDot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  const tempValue = document.getElementById('temp-value');
+  const humidValue = document.getElementById('humid-value');
+  const lastUpdateEl = document.getElementById('last-update');
+  const relaySwitch = document.getElementById('relay-switch');
+  const relayIconWrap = document.getElementById('relay-icon-wrap');
+  const relayDesc = document.getElementById('relay-desc');
+
+  let currentRelayState = 'OFF';
+  let relayBusy = false; // กันกดรัวๆระหว่างรอ backend ตอบ
+
+  function setConnected(connected) {
+    statusDot.classList.toggle('connected', connected);
+    statusText.textContent = connected ? 'เชื่อมต่อแล้ว' : 'ขาดการเชื่อมต่อ กำลังลองใหม่...';
+  }
+
+  function formatTime(isoString) {
+    if (!isoString) return '';
+    const d = new Date(isoString);
+    return 'อัปเดตล่าสุด ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function renderRelay(state) {
+    currentRelayState = state;
+    const isOn = state === 'ON';
+    relaySwitch.classList.toggle('on', isOn);
+    relayIconWrap.classList.toggle('on', isOn);
+    relayDesc.textContent = isOn ? 'เปิดอยู่' : 'ปิดอยู่';
+  }
+
+  function renderSensor(data) {
+    if (typeof data.temperature === 'number') tempValue.textContent = data.temperature.toFixed(1);
+    if (typeof data.humidity === 'number') humidValue.textContent = data.humidity.toFixed(0);
+    if (data.relayState) renderRelay(data.relayState);
+    if (data.lastUpdate) lastUpdateEl.textContent = formatTime(data.lastUpdate);
+  }
+
+  socket.on('connect', () => setConnected(true));
+  socket.on('disconnect', () => setConnected(false));
+  socket.on('connect_error', () => setConnected(false));
+  socket.on('sensor_update', renderSensor);
+  socket.on('relay_update', (data) => renderRelay(data.relayState));
+
+  // โหลดค่าล่าสุดทันทีตอนเปิดหน้า (เผื่อ WebSocket ยังเชื่อมต่อไม่เสร็จ)
+  fetch(BACKEND_URL + '/api/latest')
+    .then((r) => r.json())
+    .then((data) => {
+      renderSensor(data);
+      relaySwitch.classList.remove('disabled');
+    })
+    .catch(() => {
+      statusText.textContent = 'ไม่สามารถเชื่อมต่อ backend ได้';
+    });
+
+  // ===================== สั่งเปิด/ปิดรีเลย์ =====================
+  relaySwitch.addEventListener('click', async () => {
+    if (relayBusy || relaySwitch.classList.contains('disabled')) return;
+
+    const nextState = currentRelayState === 'ON' ? 'OFF' : 'ON';
+    relayBusy = true;
+    relaySwitch.classList.add('disabled');
+    relayDesc.textContent = 'กำลังส่งคำสั่ง...';
+
+    try {
+      const res = await fetch(BACKEND_URL + '/api/relay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: nextState }),
+      });
+      if (!res.ok) throw new Error('ส่งคำสั่งไม่สำเร็จ');
+      // ไม่ต้อง render state เองตรงนี้ เพราะ ESP32 จะ publish state กลับมาแล้ว
+      // WebSocket (relay_update) จะอัปเดต UI ให้อัตโนมัติ ทำให้ UI ตรงกับของจริงเสมอ
+    } catch (err) {
+      relayDesc.textContent = 'ส่งคำสั่งไม่สำเร็จ ลองใหม่อีกครั้ง';
+    } finally {
+      relayBusy = false;
+      relaySwitch.classList.remove('disabled');
+    }
+  });
+
+  // ===================== กราฟ history =====================
+  const ctx = document.getElementById('history-chart').getContext('2d');
+  const chartEmptyEl = document.getElementById('chart-empty');
+  let historyChart = null;
+  let currentHours = 24;
+
+  function chartColors() {
+    const dark = document.body.getAttribute('data-theme') === 'dark';
+    return {
+      grid: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
+      text: dark ? '#9099AC' : '#6B7280',
+      temp: dark ? '#FF9166' : '#FF8552',
+      humid: dark ? '#5DB7E8' : '#4DA8DA',
+    };
+  }
+
+  function updateChartTheme() {
+    if (!historyChart) return;
+    const c = chartColors();
+    historyChart.options.scales.x.grid.color = c.grid;
+    historyChart.options.scales.y.grid.color = c.grid;
+    historyChart.options.scales.x.ticks.color = c.text;
+    historyChart.options.scales.y.ticks.color = c.text;
+    historyChart.data.datasets[0].borderColor = c.temp;
+    historyChart.data.datasets[1].borderColor = c.humid;
+    historyChart.update();
+  }
+
+  function buildChart(rows) {
+    const c = chartColors();
+    const labels = rows.map((r) => {
+      const d = new Date(r.created_at + 'Z');
+      return currentHours <= 24
+        ? d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+        : d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    });
+    const temps = rows.map((r) => r.temperature);
+    const humids = rows.map((r) => r.humidity);
+
+    if (historyChart) historyChart.destroy();
+
+    historyChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'อุณหภูมิ (°C)',
+            data: temps,
+            borderColor: c.temp,
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            tension: 0.35,
+            pointRadius: 0,
+            yAxisID: 'y',
+          },
+          {
+            label: 'ความชื้น (%)',
+            data: humids,
+            borderColor: c.humid,
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            tension: 0.35,
+            pointRadius: 0,
+            yAxisID: 'y',
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: c.text, font: { size: 11 }, boxWidth: 10, boxHeight: 10, usePointStyle: true },
+          },
+        },
+        scales: {
+          x: {
+            grid: { color: c.grid },
+            ticks: { color: c.text, font: { size: 10 }, maxTicksLimit: 6 },
+          },
+          y: {
+            grid: { color: c.grid },
+            ticks: { color: c.text, font: { size: 10 } },
+          },
+        },
+      },
+    });
+    window.historyChart = historyChart;
+  }
+
+  async function loadHistory(hours) {
+    currentHours = hours;
+    try {
+      const res = await fetch(BACKEND_URL + '/api/history?hours=' + hours);
+      const rows = await res.json();
+      if (!rows.length) {
+        chartEmptyEl.style.display = 'flex';
+        if (historyChart) { historyChart.destroy(); historyChart = null; }
+        return;
+      }
+      chartEmptyEl.style.display = 'none';
+      buildChart(rows);
+    } catch (err) {
+      chartEmptyEl.style.display = 'flex';
+      chartEmptyEl.textContent = 'โหลดข้อมูลกราฟไม่สำเร็จ';
+    }
+  }
+
+  document.getElementById('range-select').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('#range-select button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    loadHistory(Number(btn.dataset.hours));
+  });
+
+  loadHistory(24);
+
+  // โหลด history ใหม่ทุก 60 วินาที เพื่อให้กราฟขยับตามข้อมูลใหม่ที่เข้ามาเรื่อยๆ
+  setInterval(() => loadHistory(currentHours), 60000);
+</script>
+</body>
+</html>
